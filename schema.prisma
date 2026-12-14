@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMINISTRATOR
+  EXECUTIVE_DIRECTOR
+  BOARD_TRUSTEE
+  FINANCE_OFFICER
+  OPERATIONS_DIRECTOR
+  PROGRAM_OFFICER
+  FIELD_OFFICER
+  SCHOOL_ORPHANAGE_LEAD
+  VOLUNTEER
+  MEDIA_ADMINISTRATOR
+  AUDITOR_REVIEWER
+}
+
+enum RecordStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  RETURNED
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum BeneficiaryStatus {
+  APPLICANT
+  UNDER_ASSESSMENT
+  APPROVED
+  ACTIVE
+  SUSPENDED
+  GRADUATED
+  TRANSFERRED
+  CLOSED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  fullName     String
+  passwordHash String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  roles        UserRoleAssignment[]
+  auditEvents  AuditEvent[] @relation("AuditActor")
+}
+
+model UserRoleAssignment {
+  id        String   @id @default(cuid())
+  userId    String
+  role      UserRole
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, role])
+}
+
+model Beneficiary {
+  id             String   @id @default(cuid())
+  referenceCode  String   @unique
+  firstName      String
+  lastName       String
+  dateOfBirth    DateTime?
+  status         BeneficiaryStatus @default(APPLICANT)
+  community      String?
+  state          String?
+  lga            String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  applications   Application[]
+  guardians      BeneficiaryGuardian[]
+  visits         Visit[]
+  academicRecords AcademicRecord[]
+}
+
+model Guardian {
+  id          String   @id @default(cuid())
+  fullName    String
+  relationship String
+  phone       String?
+  email       String?
+  address     String?
+  createdAt   DateTime @default(now())
+  beneficiaries BeneficiaryGuardian[]
+}
+
+model BeneficiaryGuardian {
+  id             String @id @default(cuid())
+  beneficiaryId  String
+  guardianId     String
+  isPrimary      Boolean @default(false)
+  beneficiary    Beneficiary @relation(fields: [beneficiaryId], references: [id])
+  guardian       Guardian @relation(fields: [guardianId], references: [id])
+  @@unique([beneficiaryId, guardianId])
+}
+
+model Application {
+  id              String @id @default(cuid())
+  referenceCode   String @unique
+  beneficiaryId   String
+  status          RecordStatus @default(DRAFT)
+  submittedAt     DateTime?
+  decisionAt      DateTime?
+  decisionReason  String?
+  beneficiary     Beneficiary @relation(fields: [beneficiaryId], references: [id])
+  assessments     Assessment[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Assessment {
+  id             String @id @default(cuid())
+  applicationId  String
+  assessorUserId String?
+  score          Decimal? @db.Decimal(8,2)
+  recommendation String?
+  evidence       Json?
+  completedAt    DateTime?
+  application    Application @relation(fields: [applicationId], references: [id])
+  createdAt      DateTime @default(now())
+}
+
+model Scholarship {
+  id             String @id @default(cuid())
+  beneficiaryId  String
+  academicYear   String
+  approvedPercent Decimal? @db.Decimal(5,2)
+  approvedAmount Decimal? @db.Decimal(14,2)
+  currency       String @default("NGN")
+  startsAt       DateTime?
+  endsAt         DateTime?
+  status         RecordStatus @default(DRAFT)
+  createdAt      DateTime @default(now())
+  @@index([beneficiaryId, academicYear])
+}
+
+model School {
+  id        String @id @default(cuid())
+  name      String
+  address   String?
+  state     String?
+  lga       String?
+  createdAt DateTime @default(now())
+}
+
+model AcademicRecord {
+  id             String @id @default(cuid())
+  beneficiaryId  String
+  schoolName     String?
+  academicYear   String
+  term           String?
+  classLevel     String?
+  attendancePct  Decimal? @db.Decimal(5,2)
+  grades         Json?
+  teacherComment String?
+  beneficiary    Beneficiary @relation(fields: [beneficiaryId], references: [id])
+  createdAt      DateTime @default(now())
+}
+
+model Visit {
+  id             String @id @default(cuid())
+  referenceCode  String @unique
+  beneficiaryId  String
+  visitType      String
+  visitedAt      DateTime
+  findings       String?
+  recommendedActions String?
+  followUpAt     DateTime?
+  status         RecordStatus @default(SUBMITTED)
+  beneficiary    Beneficiary @relation(fields: [beneficiaryId], references: [id])
+  createdAt      DateTime @default(now())
+}
+
+model DigitalFormSubmission {
+  id             String @id @default(cuid())
+  referenceCode  String @unique
+  formCode       String
+  version        Int @default(1)
+  status         RecordStatus @default(DRAFT)
+  payload        Json
+  submittedById  String?
+  submittedAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@index([formCode, status])
+}
+
+model AuditEvent {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  actor       User? @relation("AuditActor", fields: [actorUserId], references: [id])
+  @@index([entityType, entityId, createdAt])
+}
